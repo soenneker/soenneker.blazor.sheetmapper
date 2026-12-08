@@ -45,7 +45,7 @@
     </ItemGroup>
 
     <ItemGroup>
-        <PackageReference Include="Sep" Version="0.18.0" />
+        <PackageReference Include="Sep" Version="0.19.0" />
         <PackageReference Include="Soenneker.Blazor.FilePond" Version="11.0.4194" />
         <PackageReference Include="Soenneker.Blazor.TomSelect" Version="11.0.5035" />
     </ItemGroup>
