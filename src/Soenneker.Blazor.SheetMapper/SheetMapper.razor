@@ -22,12 +22,14 @@
 
     @if (_headers.Count > 0 && TargetType is not null)
     {
+        CountSelections();
         <section>
             <h5 class="fw-semibold mb-3" >2. Map CSV columns to your model</h5>
             @foreach (string prop in _targetProperties)
             {
-                bool mapped = _targetToHeaderMap[prop].FirstOrDefault()?.Length > 0;
-                bool duplicate = mapped && _targetToHeaderMap.Values.Count(v => v.SequenceEqual(_targetToHeaderMap[prop])) > 1;
+                List<string> selection = _targetToHeaderMap[prop];
+                bool mapped = selection.Count > 0 && !string.IsNullOrEmpty(selection[0]);
+                bool duplicate = ShowStatusIcons && mapped && IsDuplicate(selection);
 
                 <div class="input-group map-row" >
                     <span class="input-group-text" >@prop</span>
@@ -87,6 +89,39 @@
     private List<string> _headers = [];
     private List<string> _targetProperties = [];
     private Dictionary<string, List<string>> _targetToHeaderMap = new();
+    private readonly Dictionary<string, int> _selectionCounts = new();
+
+    private void CountSelections()
+    {
+        _selectionCounts.Clear();
+        if (!ShowStatusIcons)
+            return;
+
+        foreach (List<string> selection in _targetToHeaderMap.Values)
+        {
+            if (selection.Count == 1 && !string.IsNullOrEmpty(selection[0]))
+            {
+                string header = selection[0];
+                _selectionCounts.TryGetValue(header, out int count);
+                _selectionCounts[header] = count + 1;
+            }
+        }
+    }
+
+    private bool IsDuplicate(List<string> selection)
+    {
+        if (selection.Count == 1)
+            return _selectionCounts[selection[0]] > 1;
+
+        foreach (List<string> other in _targetToHeaderMap.Values)
+        {
+            if (!ReferenceEquals(other, selection) && other.SequenceEqual(selection))
+                return true;
+        }
+
+        return false;
+    }
+
     private bool _interopInitialized;
 
     public ValueTask InitializeInterop() => SheetMapperInterop.Initialize(CancellationToken);
@@ -137,6 +172,7 @@
 
     private void ClearMapping()
     {
+        _selectionCounts.Clear();
         _headers = [];
         _targetProperties = [];
         _targetToHeaderMap = new Dictionary<string, List<string>>();
