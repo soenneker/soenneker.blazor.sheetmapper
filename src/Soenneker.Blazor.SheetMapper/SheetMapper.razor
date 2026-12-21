@@ -26,9 +26,8 @@
         CountSelections();
         <section>
             <h5 class="fw-semibold mb-3" >2. Map CSV columns to your model</h5>
-            @foreach (string prop in _targetProperties)
+            @foreach (var (prop, selection) in _targetToHeaderMap)
             {
-                List<string> selection = _targetToHeaderMap[prop];
                 bool mapped = selection.Count > 0 && !string.IsNullOrEmpty(selection[0]);
                 bool duplicate = ShowStatusIcons && mapped && IsDuplicate(selection);
 
@@ -88,7 +87,6 @@
     public RenderFragment MappedIcon { get; set; } = @<span>✅</span>;
 
     private List<string> _headers = [];
-    private readonly List<string> _targetProperties = [];
     private readonly Dictionary<string, string> _headersByName = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, List<string>> _targetToHeaderMap = new();
     private readonly Dictionary<string, int> _selectionCounts = new();
@@ -157,17 +155,14 @@
         }
 
         _headersByName.Clear();
-        _targetProperties.Clear();
         _targetToHeaderMap.Clear();
         PropertyInfo[] properties = targetType.GetProperties(BindingFlags.Public | BindingFlags.Instance);
-        _targetProperties.EnsureCapacity(properties.Length);
         _targetToHeaderMap.EnsureCapacity(properties.Length);
         foreach (PropertyInfo property in properties)
         {
             if (!property.CanWrite || property.GetIndexParameters().Length != 0)
                 continue;
 
-            _targetProperties.Add(property.Name);
             _targetToHeaderMap.Add(property.Name, []);
         }
 
@@ -180,14 +175,13 @@
         _selectionCounts.Clear();
         _headers = [];
         _headersByName.Clear();
-        _targetProperties.Clear();
         _targetToHeaderMap.Clear();
         StateHasChanged();
     }
 
     public void AutoMap()
     {
-        if (_targetProperties.Count == 0)
+        if (_targetToHeaderMap.Count == 0)
             return;
 
         if (_headersByName.Count == 0)
@@ -202,9 +196,8 @@
             }
         }
 
-        foreach (string prop in _targetProperties)
+        foreach (var (prop, selection) in _targetToHeaderMap)
         {
-            List<string> selection = _targetToHeaderMap[prop];
             selection.Clear();
             if (_headersByName.TryGetValue(prop, out string? match))
                 selection.Add(match);
