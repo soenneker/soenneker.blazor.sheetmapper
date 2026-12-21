@@ -1,6 +1,7 @@
 @using System.Diagnostics.CodeAnalysis
 @using System.IO
 @using System.Reflection
+@using System.Runtime.InteropServices
 @using nietras.SeparatedValues
 @using Soenneker.Blazor.TomSelect.Configuration
 @using Soenneker.Blazor.FilePond
@@ -87,8 +88,9 @@
     public RenderFragment MappedIcon { get; set; } = @<span>✅</span>;
 
     private List<string> _headers = [];
-    private List<string> _targetProperties = [];
-    private Dictionary<string, List<string>> _targetToHeaderMap = new();
+    private readonly List<string> _targetProperties = [];
+    private readonly Dictionary<string, string> _headersByName = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, List<string>> _targetToHeaderMap = new();
     private readonly Dictionary<string, int> _selectionCounts = new();
 
     private void CountSelections()
@@ -102,8 +104,7 @@
             if (selection.Count == 1 && !string.IsNullOrEmpty(selection[0]))
             {
                 string header = selection[0];
-                _selectionCounts.TryGetValue(header, out int count);
-                _selectionCounts[header] = count + 1;
+                CollectionsMarshal.GetValueRefOrAddDefault(_selectionCounts, header, out _)++;
             }
         }
     }
@@ -155,27 +156,32 @@
             _headers = sepReader.Header.ColNames.ToList();
         }
 
-        _targetProperties = targetType.GetProperties(BindingFlags.Public | BindingFlags.Instance)
-                                      .Where(p => p.CanWrite && p.GetIndexParameters().Length == 0)
-                                      .Select(p => p.Name)
-                                      .ToList();
-
-        // init empty selection for each property
-        _targetToHeaderMap = _targetProperties.ToDictionary(p => p, _ => new List<string>());
-
-        if (AutomaticallyMap)
+        _headersByName.Clear();
+        _targetProperties.Clear();
+        _targetToHeaderMap.Clear();
+        PropertyInfo[] properties = targetType.GetProperties(BindingFlags.Public | BindingFlags.Instance);
+        _targetProperties.EnsureCapacity(properties.Length);
+        _targetToHeaderMap.EnsureCapacity(properties.Length);
+        foreach (PropertyInfo property in properties)
         {
-            AutoMap();
+            if (!property.CanWrite || property.GetIndexParameters().Length != 0)
+                continue;
+
+            _targetProperties.Add(property.Name);
+            _targetToHeaderMap.Add(property.Name, []);
         }
 
+        if (AutomaticallyMap)
+            AutoMap();
     }
 
     private void ClearMapping()
     {
         _selectionCounts.Clear();
         _headers = [];
-        _targetProperties = [];
-        _targetToHeaderMap = new Dictionary<string, List<string>>();
+        _headersByName.Clear();
+        _targetProperties.Clear();
+        _targetToHeaderMap.Clear();
         StateHasChanged();
     }
 
@@ -184,22 +190,33 @@
         if (_targetProperties.Count == 0)
             return;
 
-        var headersByName = new Dictionary<string, string>(_headers.Count, StringComparer.OrdinalIgnoreCase);
-
-        foreach (string header in _headers)
+        if (_headersByName.Count == 0)
         {
-            headersByName.TryAdd(header, header);
-
-            string compactHeader = header.Replace(" ", "");
-            if (!ReferenceEquals(compactHeader, header))
-                headersByName.TryAdd(compactHeader, header);
+            _headersByName.EnsureCapacity(_headers.Count);
+            foreach (string header in _headers)
+            {
+                _headersByName.TryAdd(header, header);
+                string compactHeader = header.Replace(" ", "");
+                if (!ReferenceEquals(compactHeader, header))
+                    _headersByName.TryAdd(compactHeader, header);
+            }
         }
 
         foreach (string prop in _targetProperties)
         {
-            _targetToHeaderMap[prop] = headersByName.TryGetValue(prop, out string? match) ? [match] : [];
+            List<string> selection = _targetToHeaderMap[prop];
+            selection.Clear();
+            if (_headersByName.TryGetValue(prop, out string? match))
+                selection.Add(match);
         }
     }
 
-    public Dictionary<string, string> GetCurrentMap() => _targetToHeaderMap.ToDictionary(kvp => kvp.Key, kvp => kvp.Value.FirstOrDefault() ?? string.Empty);
+    public Dictionary<string, string> GetCurrentMap()
+    {
+        var result = new Dictionary<string, string>(_targetToHeaderMap.Count);
+        foreach ((string property, List<string> selection) in _targetToHeaderMap)
+            result.Add(property, selection.Count == 0 ? string.Empty : selection[0] ?? string.Empty);
+
+        return result;
+    }
 }
